@@ -39,6 +39,7 @@ void setup() {
 
   cat_config_set_defaults(&gCfg);
   cat_config_load_nvs(&gCfg);
+  cat_session_stats_init();
 
   cat_sensors_hw_init();
   cat_actuators_hw_init();

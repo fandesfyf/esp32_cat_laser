@@ -7,6 +7,10 @@ CatConfig gCfg;
 SensorSnapshot gSnap;
 CatManual gManual = {false, 90, false, false};
 RuntimeSnapshot gRun = {false, false, 90, false, false, false, false, 0};
+CatSessionStats gSessionStats = {0, 0};
+
+/** 定期写入 NVS 的间隔（断电前时长误差不超过该值） */
+static const uint32_t kSessionStatsSaveIntervalMs = 30000;
 
 void cat_config_set_defaults(CatConfig *c) {
   c->thr_imu = 2500.0f;
@@ -138,4 +142,35 @@ bool cat_manual_try_start_fire(bool idle_now) {
   }
   cat_state_unlock();
   return got;
+}
+
+void cat_session_stats_init(void) {
+  gSessionStats.prev_session_ms = 0;
+  gSessionStats.max_session_ms = 0;
+  Preferences p;
+  if (!p.begin(NS_RUNSTAT, true))
+    return;
+  gSessionStats.prev_session_ms = p.getUInt("last_u", 0);
+  gSessionStats.max_session_ms = p.getUInt("max_u", 0);
+  p.end();
+}
+
+void cat_session_stats_poll(void) {
+  static uint32_t next_save_ms = 0;
+  uint32_t now = millis();
+  if (next_save_ms == 0)
+    next_save_ms = now + kSessionStatsSaveIntervalMs;
+  if ((int32_t)(now - next_save_ms) < 0)
+    return;
+  next_save_ms = now + kSessionStatsSaveIntervalMs;
+
+  Preferences p;
+  if (!p.begin(NS_RUNSTAT, false))
+    return;
+  p.putUInt("last_u", now);
+  if (now > gSessionStats.max_session_ms) {
+    gSessionStats.max_session_ms = now;
+    p.putUInt("max_u", now);
+  }
+  p.end();
 }

@@ -591,7 +591,9 @@ static void handleLiveGet() {
   body += F("<dt>play_active（动作中）</dt><dd id='s_play'>-</dd>");
   body += F("<dt>laser_on</dt><dd id='s_laser'>-</dd>");
   body += F("<dt>servo_angle</dt><dd id='s_servo'>-</dd>");
-  body += F("<dt>设备运行时长</dt><dd id='s_uptime'>-</dd>");
+  body += F("<dt>本次运行时长</dt><dd id='s_uptime'>-</dd>");
+  body += F("<dt>上次断电前运行时长（约）</dt><dd id='s_prev_sess'>-</dd>");
+  body += F("<dt>历史最大单次运行时长</dt><dd id='s_max_sess'>-</dd>");
   body += F("</dl></div>");
   body += F("</div></div>");
 
@@ -605,6 +607,7 @@ static void handleLiveGet() {
   body += F("setTxt('v_light',j.light_adc);setTxt('v_audio',j.audio_level);setTxt('v_imu',j.imu_activity);");
   body += F("setTxt('c_imu',yn(j.imu_ok));setTxt('c_dark',yn(j.dark_ok));setTxt('c_sound',yn(j.sound_ok));setTxt('c_tri',yn(j.tri_ok));");
   body += F("setTxt('s_play',yn(j.play_active));setTxt('s_laser',yn(j.laser_on));setTxt('s_servo',j.servo_angle);setTxt('s_uptime',fmtHms(j.uptime_ms));");
+  body += F("setTxt('s_prev_sess',fmtHms(j.prev_session_ms));setTxt('s_max_sess',fmtHms(j.max_session_ms));");
   body += F("}catch(e){}}");
   body += F("function loop(){if(timer)clearInterval(timer);timer=setInterval(()=>{if(running)tick();},intervalMs);}");
   body += F("function applyItv(){const v=parseFloat(document.getElementById('itv').value||'0.2');intervalMs=Math.max(50,Math.floor(v*1000));loop();}");
@@ -638,7 +641,7 @@ static void handleApiStatus() {
     snprintf(tbuf, sizeof(tbuf), "%02d:%02d", ti.tm_hour, ti.tm_min);
 
   String j;
-  j.reserve(512);
+  j.reserve(640);
   j += F("{\"imu_activity\":");
   j += String(s.imu_activity, 2);
   j += F(",\"imu_present\":");
@@ -697,6 +700,10 @@ static void handleApiStatus() {
   j += String(run.update_ms);
   j += F(",\"uptime_ms\":");
   j += String(millis());
+  j += F(",\"prev_session_ms\":");
+  j += String(gSessionStats.prev_session_ms);
+  j += F(",\"max_session_ms\":");
+  j += String(gSessionStats.max_session_ms);
   j += F("}");
   server.send(200, "application/json; charset=utf-8", j);
 }
@@ -754,6 +761,7 @@ void cat_web_task(void *param) {
   for (;;) {
     cat_time_poll();
     server.handleClient();
+    cat_session_stats_poll();
     uint32_t n = millis();
     if (n - last >= 5000) {
       last = n;

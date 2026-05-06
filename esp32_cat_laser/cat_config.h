@@ -28,6 +28,9 @@
 
 #define NS_CAT "catcfg"
 
+/** NVS 命名空间：上电运行时长统计（与 catcfg 分开，避免误删） */
+#define NS_RUNSTAT "runstat"
+
 struct CatConfig {
   float thr_imu;
   uint16_t thr_dark;
@@ -78,6 +81,12 @@ struct RuntimeSnapshot {
   uint32_t update_ms;
 };
 
+/** 从上一次 NVS 读出：上次上电周期末次写入值≈断电前运行时长；max 为本周期内可更新的历史最大单次时长 */
+struct CatSessionStats {
+  uint32_t prev_session_ms;
+  uint32_t max_session_ms;
+};
+
 extern Preferences prefsWifi;
 extern Preferences prefsApp;
 extern SemaphoreHandle_t gStateMutex;
@@ -85,6 +94,7 @@ extern CatConfig gCfg;
 extern SensorSnapshot gSnap;
 extern CatManual gManual;
 extern RuntimeSnapshot gRun;
+extern CatSessionStats gSessionStats;
 
 void cat_config_set_defaults(CatConfig *c);
 bool cat_config_load_nvs(CatConfig *c);
@@ -97,3 +107,8 @@ void cat_state_unlock();
 void cat_manual_set_from_web(bool hold, uint8_t ang, bool laser);
 void cat_manual_request_fire();
 bool cat_manual_try_start_fire(bool idle_now);
+
+/** 启动后调用一次：从 Flash 载入「上次断电前时长」与历史最大时长 */
+void cat_session_stats_init(void);
+/** 在主循环/Web 任务中周期性调用：按间隔把当前运行时长写入 Flash */
+void cat_session_stats_poll(void);
